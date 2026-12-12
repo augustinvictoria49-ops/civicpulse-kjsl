@@ -44,3 +44,51 @@ CivicPulse_Individual/
 
 ## Project Status
 Currently setting up the development environment and preparing the data foundation.
+
+## Setup Instructions
+
+### Requirements
+- Python 3.11 or higher
+- Docker Desktop
+- Git
+
+### Install Dependencies
+
+Activate the virtual environment:
+
+```powershell
+.venv\Scripts\Activate.ps1
+
+Install the required Python packages:
+
+```powershell
+pip install -r requirements.txt
+```
+
+### Run the Pipeline
+
+Run the pipeline locally:
+
+```powershell
+python src/run_pipeline.py
+```
+
+Alternatively, on Windows, run:
+
+```powershell
+.\run.bat
+```
+
+### Run with Docker
+
+Build the Docker image:
+
+```powershell
+docker build -t civicpulse-kjsl .
+```
+
+Run the Docker container:
+
+```powershell
+docker run --rm civicpulse-kjsl
+```
