@@ -12,10 +12,43 @@ import duckdb
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = PROJECT_DIR / "data" / "civicpulse.duckdb"
 RAW_DIR = PROJECT_DIR / "data" / "raw"
+SQL_DIR = PROJECT_DIR / "sql"
+
+SQL_FILES = [
+    "dim_category.sql",
+    "dim_zone.sql",
+    "dim_calendar.sql",
+    "fact_complaints.sql",
+    "fact_targets.sql",
+    "fact_incidents.sql",
+    "bridge_incident_complaint.sql",
+    "daily_complaint_summary.sql",
+]
 
 
 # --------------------------------------------------
-# 2. LOAD ONE MONTH
+# 2. EXECUTE SQL FILES
+# --------------------------------------------------
+
+def run_sql_files(con):
+
+    for filename in SQL_FILES:
+
+        sql_path = SQL_DIR / filename
+
+        if not sql_path.exists():
+            raise FileNotFoundError(
+                f"SQL file not found: {sql_path}"
+            )
+
+        sql = sql_path.read_text(encoding="utf-8")
+        con.execute(sql)
+
+        print(f"SQL EXECUTED: {filename}")
+
+
+# --------------------------------------------------
+# 3. LOAD ONE MONTH
 # --------------------------------------------------
 
 def load_month(filename):
@@ -63,7 +96,7 @@ def load_month(filename):
     df["source_file"] = filename
 
     # --------------------------------------------------
-    # 3. VALIDATE DATES
+    # 4. VALIDATE DATES
     # --------------------------------------------------
 
     df["registration_parsed"] = pd.to_datetime(
@@ -81,7 +114,7 @@ def load_month(filename):
     )
 
     # --------------------------------------------------
-    # 4. IDENTIFY RECORDS TO SET ASIDE
+    # 5. IDENTIFY RECORDS TO SET ASIDE
     # --------------------------------------------------
 
     reasons = []
@@ -118,7 +151,7 @@ def load_month(filename):
     df["set_aside_reason"] = reasons
 
     # --------------------------------------------------
-    # 5. CHECK DUPLICATES WITHIN THIS FILE
+    # 6. CHECK DUPLICATES WITHIN THIS FILE
     # --------------------------------------------------
 
     valid_ids = df["COMP_NO"].fillna("").astype(str).str.strip()
@@ -139,7 +172,7 @@ def load_month(filename):
             ).strip("|")
 
     # --------------------------------------------------
-    # 6. CONNECT TO DUCKDB
+    # 7. CONNECT TO DUCKDB
     # --------------------------------------------------
 
     con = duckdb.connect(str(DB_PATH))
@@ -183,7 +216,7 @@ def load_month(filename):
         """)
 
         # --------------------------------------------------
-        # 7. PREVENT RELOADING THE SAME FILE
+        # 8. PREVENT RELOADING THE SAME FILE
         # --------------------------------------------------
 
         already_loaded = con.execute("""
@@ -197,7 +230,7 @@ def load_month(filename):
             return
 
         # --------------------------------------------------
-        # 8. CHECK IDs ALREADY PROCESSED IN EARLIER MONTHS
+        # 9. CHECK IDs ALREADY PROCESSED IN EARLIER MONTHS
         # --------------------------------------------------
 
         existing_ids = con.execute("""
@@ -232,7 +265,7 @@ def load_month(filename):
                 ).strip("|")
 
         # --------------------------------------------------
-        # 9. SPLIT LOADED AND SET-ASIDE RECORDS
+        # 10. SPLIT LOADED AND SET-ASIDE RECORDS
         # --------------------------------------------------
 
         set_aside = df[df["set_aside_reason"] != ""].copy()
@@ -263,14 +296,14 @@ def load_month(filename):
         })
 
         # --------------------------------------------------
-        # 10. SAVE EVERYTHING IN ONE TRANSACTION
+        # 11. SAVE EVERYTHING IN ONE TRANSACTION
         # --------------------------------------------------
 
         con.execute("BEGIN TRANSACTION")
 
         next_run_id = con.execute("""
-        SELECT COALESCE(MAX(run_id), 0) + 1
-        FROM load_run_log
+            SELECT COALESCE(MAX(run_id), 0) + 1
+            FROM load_run_log
         """).fetchall()[0][0]
 
         con.register("loaded_data", loaded_output)
@@ -323,7 +356,7 @@ def load_month(filename):
 
 
 # --------------------------------------------------
-# 11. ACCEPT ONE OR MORE MONTHLY FILES
+# 12. MAIN EXECUTION
 # --------------------------------------------------
 
 if __name__ == "__main__":
@@ -337,3 +370,13 @@ if __name__ == "__main__":
 
     for filename in sys.argv[1:]:
         load_month(filename)
+
+    # Execute all SQL files after monthly loading.
+    con = duckdb.connect(str(DB_PATH))
+
+    try:
+        run_sql_files(con)
+    finally:
+        con.close()
+
+    print("\nPIPELINE COMPLETED SUCCESSFULLY.")
