@@ -4,9 +4,9 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-# Locate the exported dashboard data
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 DATA_PATH = Path(__file__).resolve().parent / "dashboard_data.csv"
+METRICS_PATH = Path(__file__).resolve().parent / "dashboard_metrics.csv"
 
 st.set_page_config(
     page_title="CivicPulse - KJSL Complaints",
@@ -21,45 +21,102 @@ if not DATA_PATH.exists():
     st.error("Dashboard data file not found.")
     st.stop()
 
+if not METRICS_PATH.exists():
+    st.error("Dashboard metrics file not found.")
+    st.stop()
+
 
 @st.cache_data
 def load_data():
     data = pd.read_csv(DATA_PATH)
 
     required_columns = {
-        "date",
-        "category",
-        "zone",
-        "total_complaints",
-        "open_backlog",
+        "date", "category", "zone",
+        "total_complaints", "open_backlog",
     }
 
     missing = required_columns - set(data.columns)
-
     if missing:
-        raise ValueError(
-            f"Missing columns in dashboard CSV: {', '.join(sorted(missing))}"
-        )
+        raise ValueError(f"Missing dashboard columns: {missing}")
 
     data["date"] = pd.to_datetime(data["date"], errors="coerce")
     data["category"] = data["category"].fillna("Unallocated").astype(str)
     data["zone"] = data["zone"].fillna("Unallocated").astype(str)
-    data["total_complaints"] = pd.to_numeric(
-        data["total_complaints"], errors="coerce"
-    ).fillna(0)
-    data["open_backlog"] = pd.to_numeric(
-        data["open_backlog"], errors="coerce"
-    ).fillna(0)
+
+    for column in ["total_complaints", "open_backlog"]:
+        data[column] = pd.to_numeric(
+            data[column], errors="coerce"
+        ).fillna(0)
 
     return data.dropna(subset=["date"]).copy()
 
 
+@st.cache_data
+def load_metrics():
+    metrics = pd.read_csv(METRICS_PATH)
+
+    required = {
+        "total_complaints",
+        "median_time_to_close",
+        "p90_time_to_close",
+        "open_backlog",
+        "closed_within_target",
+    }
+
+    missing = required - set(metrics.columns)
+    if missing:
+        raise ValueError(f"Missing metric columns: {missing}")
+
+    if metrics.empty:
+        raise ValueError("The metrics file contains no data.")
+
+    return metrics.iloc[0]
+
+
 try:
     data = load_data()
+    metrics = load_metrics()
 
     if data.empty:
         st.error("No valid dashboard records were found.")
         st.stop()
+
+    # Overall headline metrics
+    st.subheader("Overall Performance Metrics")
+    st.caption(
+        "These figures cover the full reporting period and do not change "
+        "when the sidebar filters are changed."
+    )
+
+    col1, col2, col3, col4, col5 = st.columns(5)
+
+    col1.metric(
+        "Total Complaints",
+        f"{int(metrics['total_complaints']):,}",
+    )
+    col2.metric(
+        "Median Time to Close",
+        f"{float(metrics['median_time_to_close']):.2f} hrs",
+    )
+    col3.metric(
+        "90th Percentile Time to Close",
+        f"{float(metrics['p90_time_to_close']):.2f} hrs",
+    )
+    col4.metric(
+        "Open Backlog",
+        f"{int(metrics['open_backlog']):,}",
+    )
+    col5.metric(
+        "Closed Within Target",
+        f"{float(metrics['closed_within_target']):.1f}%",
+    )
+
+    st.info(
+        "Preliminary results. Resolution rules and public-holiday "
+        "treatment still require client confirmation."
+    )
+
+    st.divider()
 
     # Dashboard filters
     st.sidebar.header("Dashboard filters")
@@ -86,19 +143,14 @@ try:
 
     categories = sorted(data["category"].unique())
     selected_categories = st.sidebar.multiselect(
-        "Category",
-        categories,
-        default=categories,
+        "Category", categories, default=categories
     )
 
     zones = sorted(data["zone"].unique())
     selected_zones = st.sidebar.multiselect(
-        "Area / Zone",
-        zones,
-        default=zones,
+        "Area / Zone", zones, default=zones
     )
 
-    # Apply filters
     filtered = data[
         (data["date"].dt.date >= start_date)
         & (data["date"].dt.date <= end_date)
@@ -106,27 +158,25 @@ try:
         & data["zone"].isin(selected_zones)
     ].copy()
 
-    st.info(
-        "Preliminary results. Resolution rules and public-holiday "
-        "treatment still require client confirmation."
-    )
-
+    # Filtered summary
     st.subheader("Dashboard Summary")
 
-    total = int(filtered["total_complaints"].sum())
+    if filtered.empty:
+        st.warning("No complaints match the selected filters.")
+    else:
+        total = int(filtered["total_complaints"].sum())
+        area_count = filtered["zone"].nunique()
 
-    col1, col2 = st.columns(2)
-    col1.metric("Total complaints in selection", f"{total:,}")
-    col2.metric("Areas / Zones", f"{filtered['zone'].nunique():,}")
+        col1, col2 = st.columns(2)
+        col1.metric("Total complaints in selection", f"{total:,}")
+        col2.metric("Areas / Zones", f"{area_count:,}")
 
     st.divider()
 
     # Ranked area / zone table
     st.subheader("Ranked Area / Zone Table")
 
-    if filtered.empty:
-        st.warning("No complaints match the selected filters.")
-    else:
+    if not filtered.empty:
         daily_zone_backlog = (
             filtered.groupby(["date", "zone"], as_index=False)
             ["open_backlog"].sum()
@@ -153,7 +203,6 @@ try:
 
         ranked.insert(0, "Rank", range(1, len(ranked) + 1))
         ranked = ranked.rename(columns={"zone": "Area / Zone"})
-
         ranked["average_daily_open_backlog"] = (
             ranked["average_daily_open_backlog"].round(1)
         )
@@ -169,9 +218,7 @@ try:
     # Daily complaint trend
     st.subheader("Daily Complaint Trend")
 
-    if filtered.empty:
-        st.warning("No daily trend data is available.")
-    else:
+    if not filtered.empty:
         daily = (
             filtered.groupby("date", as_index=False)
             ["total_complaints"].sum()
@@ -192,6 +239,8 @@ try:
                 use_container_width=True,
                 hide_index=True,
             )
+    else:
+        st.warning("No daily trend data is available.")
 
     st.caption(
         "Only aggregate complaint figures are displayed. "
