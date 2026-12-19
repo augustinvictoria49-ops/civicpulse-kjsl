@@ -61,6 +61,9 @@ def load_metrics():
         "p90_time_to_close",
         "open_backlog",
         "closed_within_target",
+        "median_time_to_resolve",
+        "p90_time_to_resolve",
+        "resolved_within_target",
     }
 
     missing = required - set(metrics.columns)
@@ -81,34 +84,65 @@ try:
         st.error("No valid dashboard records were found.")
         st.stop()
 
-    # Overall headline metrics
-    st.subheader("Overall Performance Metrics")
-    st.caption(
-        "These figures cover the full reporting period and do not change "
-        "when the sidebar filters are changed."
-    )
+    # Overall complaint summary
+    st.subheader("Overall Complaint Summary")
 
-    col1, col2, col3, col4, col5 = st.columns(5)
+    col1, col2 = st.columns(2)
 
     col1.metric(
         "Total Complaints",
         f"{int(metrics['total_complaints']):,}",
     )
+
     col2.metric(
-        "Median Time to Close",
-        f"{float(metrics['median_time_to_close']):.2f} hrs",
-    )
-    col3.metric(
-        "90th Percentile Time to Close",
-        f"{float(metrics['p90_time_to_close']):.2f} hrs",
-    )
-    col4.metric(
         "Open Backlog",
         f"{int(metrics['open_backlog']):,}",
     )
-    col5.metric(
+
+    st.divider()
+
+    # Closure date performance
+    st.subheader("Closure Date Performance")
+    st.caption("Measures based on the complaint closure date.")
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Median Time to Close",
+        f"{float(metrics['median_time_to_close']):.2f} hrs",
+    )
+
+    col2.metric(
+        "90th Percentile Time to Close",
+        f"{float(metrics['p90_time_to_close']):.2f} hrs",
+    )
+
+    col3.metric(
         "Closed Within Target",
         f"{float(metrics['closed_within_target']):.1f}%",
+    )
+
+    st.divider()
+
+    # Resolved date performance
+    st.subheader("Resolved Date Performance")
+    st.caption("Measures based on the complaint resolved date.")
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Median Time to Resolve",
+        f"{float(metrics['median_time_to_resolve']):.2f} hrs",
+    )
+
+    col2.metric(
+        "90th Percentile Time to Resolve",
+        f"{float(metrics['p90_time_to_resolve']):.2f} hrs",
+    )
+
+    col3.metric(
+        "Resolved Within Target",
+        f"{float(metrics['resolved_within_target']):.1f}%",
     )
 
     st.info(
@@ -142,11 +176,13 @@ try:
         start_date = end_date = date_range
 
     categories = sorted(data["category"].unique())
+
     selected_categories = st.sidebar.multiselect(
         "Category", categories, default=categories
     )
 
     zones = sorted(data["zone"].unique())
+
     selected_zones = st.sidebar.multiselect(
         "Area / Zone", zones, default=zones
     )
@@ -168,6 +204,7 @@ try:
         area_count = filtered["zone"].nunique()
 
         col1, col2 = st.columns(2)
+
         col1.metric("Total complaints in selection", f"{total:,}")
         col2.metric("Areas / Zones", f"{area_count:,}")
 
@@ -203,6 +240,7 @@ try:
 
         ranked.insert(0, "Rank", range(1, len(ranked) + 1))
         ranked = ranked.rename(columns={"zone": "Area / Zone"})
+
         ranked["average_daily_open_backlog"] = (
             ranked["average_daily_open_backlog"].round(1)
         )
