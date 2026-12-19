@@ -107,21 +107,38 @@ def main():
             .sort_values(["date", "category", "zone"])
         )
 
-        # Calculate the five shared headline measures
+        # Overall volume and backlog
         volume = calculate_volume(connection)
-
-        median = calculate_median_time_to_close(
-            connection, "closure_date"
-        )
-
-        p90 = calculate_90th_percentile_time_to_close(
-            connection, "closure_date"
-        )
-
         backlog = calculate_open_backlog(connection)
 
-        within_target = calculate_share_closed_within_allowed_time(
+        # Performance using closure date
+        median_closed = calculate_median_time_to_close(
             connection, "closure_date"
+        )
+
+        p90_closed = calculate_90th_percentile_time_to_close(
+            connection, "closure_date"
+        )
+
+        closed_within_target = (
+            calculate_share_closed_within_allowed_time(
+                connection, "closure_date"
+            )
+        )
+
+        # Performance using resolved date
+        median_resolved = calculate_median_time_to_close(
+            connection, "resolved_date"
+        )
+
+        p90_resolved = calculate_90th_percentile_time_to_close(
+            connection, "resolved_date"
+        )
+
+        resolved_within_target = (
+            calculate_share_closed_within_allowed_time(
+                connection, "resolved_date"
+            )
         )
 
     finally:
@@ -139,10 +156,13 @@ def main():
 
     metrics = pd.DataFrame([{
         "total_complaints": volume,
-        "median_time_to_close": median,
-        "p90_time_to_close": p90,
+        "median_time_to_close": median_closed,
+        "p90_time_to_close": p90_closed,
+        "closed_within_target": closed_within_target["percentage"],
+        "median_time_to_resolve": median_resolved,
+        "p90_time_to_resolve": p90_resolved,
+        "resolved_within_target": resolved_within_target["percentage"],
         "open_backlog": backlog,
-        "closed_within_target": within_target["percentage"],
     }])
 
     metrics.to_csv(
@@ -154,7 +174,12 @@ def main():
     print(f"Dashboard rows exported: {len(dashboard_data):,}")
     print(f"Dashboard data: {OUTPUT_PATH}")
     print(f"Headline measures: {METRICS_PATH}")
-    print("Customer names, phone numbers and complaint IDs were not exported.")
+    print("\nPerformance metrics:")
+    print(metrics.to_string(index=False))
+    print(
+        "\nCustomer names, phone numbers and complaint IDs "
+        "were not exported."
+    )
 
 
 if __name__ == "__main__":
