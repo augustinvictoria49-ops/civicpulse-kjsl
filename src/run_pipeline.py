@@ -20,6 +20,22 @@ df = pd.read_csv(SOURCE_FILE, dtype=str)
 
 rows_read = len(df)
 
+# Exclude tanker requests: these are service requests, not complaints.
+type_normalized = (
+    df["COMP_TYPE"]
+    .fillna("")
+    .astype(str)
+    .str.strip()
+    .str.upper()
+)
+
+tanker_mask = type_normalized.eq("TANKER REQUEST")
+rows_tanker_excluded = int(tanker_mask.sum())
+
+df = df.loc[~tanker_mask].copy()
+
+print(f"Tanker requests excluded from complaints: {rows_tanker_excluded}")
+
 # Remove customer-identifying information from processing
 df = df.drop(columns=["CONSUMER", "MOBILE"], errors="ignore")
 
@@ -227,6 +243,7 @@ except Exception:
 finally:
     con.close()
 
+
 # --------------------------------------------------
 # 8. DISPLAY RECONCILIATION
 # --------------------------------------------------
@@ -236,9 +253,19 @@ print("---------------------------")
 print("Rows read:", rows_read)
 print("Rows loaded:", rows_loaded)
 print("Rows set aside:", rows_set_aside)
-print(
-    "Reconciliation:",
-    rows_read == rows_loaded + rows_set_aside
+print("Tanker requests excluded:", rows_tanker_excluded)
+
+reconciliation_passed = (
+    rows_read == rows_loaded + rows_set_aside + rows_tanker_excluded
 )
+
+print("Reconciliation:", reconciliation_passed)
+
+if not reconciliation_passed:
+    raise ValueError(
+        "Reconciliation failed: source rows do not equal "
+        "loaded complaints + set-aside complaints + excluded tanker requests."
+    )
+
 print("Duplicate complaint numbers requiring review:", len(duplicate_ids))
 print("Database:", DB_PATH)
