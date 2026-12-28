@@ -1,18 +1,13 @@
 
-import sys
-from pathlib import Path
 import unittest
-
 import duckdb
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.measures import (
     calculate_volume,
-    calculate_median_time_to_close,
-    calculate_90th_percentile_time_to_close,
+    calculate_median_time_to_resolve,
+    calculate_90th_percentile_time_to_resolve,
     calculate_open_backlog,
-    calculate_share_closed_within_allowed_time,
+    calculate_share_resolved_within_allowed_time,
 )
 
 
@@ -48,18 +43,22 @@ class TestMeasures(unittest.TestCase):
             CREATE TABLE fact_targets (
                 category_id INTEGER,
                 target_duration INTEGER,
-                target_time_basis VARCHAR
+                target_time_basis VARCHAR,
+                effective_from DATE,
+                effective_to DATE
             )
         """)
 
         self.con.execute("""
-            INSERT INTO fact_targets VALUES (1, 24, '24X7')
+            INSERT INTO fact_targets VALUES
+            (1, 24, '24X7', DATE '2025-01-01', NULL)
         """)
 
         self.con.execute("""
             CREATE TABLE dim_calendar (
                 calendar_date DATE,
-                is_working_day BOOLEAN
+                is_working_day BOOLEAN,
+                is_public_holiday BOOLEAN
             )
         """)
 
@@ -69,29 +68,25 @@ class TestMeasures(unittest.TestCase):
     def test_volume(self):
         self.assertEqual(calculate_volume(self.con), 5)
 
-    def test_median_time(self):
-        result = calculate_median_time_to_close(
-            self.con, "closure_date"
-        )
+    def test_median_resolution_time(self):
+        result = calculate_median_time_to_resolve(self.con)
         self.assertAlmostEqual(result, 48.0)
 
-    def test_90th_percentile(self):
-        result = calculate_90th_percentile_time_to_close(
-            self.con, "closure_date"
-        )
+    def test_90th_percentile_resolution_time(self):
+        result = calculate_90th_percentile_time_to_resolve(self.con)
         self.assertAlmostEqual(result, 67.2)
 
     def test_open_backlog(self):
         self.assertEqual(calculate_open_backlog(self.con), 2)
 
-    def test_within_target(self):
-        result = calculate_share_closed_within_allowed_time(
-            self.con, "closure_date"
-        )
+    def test_resolved_within_target(self):
+        result = calculate_share_resolved_within_allowed_time(self.con)
 
         self.assertEqual(result["within_target"], 1)
         self.assertEqual(result["eligible"], 3)
-        self.assertAlmostEqual(result["percentage"], 33.333333, places=4)
+        self.assertAlmostEqual(
+            result["percentage"], 33.333333, places=4
+        )
 
 
 if __name__ == "__main__":

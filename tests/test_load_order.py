@@ -1,16 +1,11 @@
 
-import sys
+import tempfile
 from pathlib import Path
-from tempfile import TemporaryDirectory
-from unittest.mock import patch
 
 import duckdb
 
-# Add the main project folder to Python's search path
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(PROJECT_ROOT))
-
 from src import run_pipeline as pipeline
+
 
 RAW_FILES = [
     "KJSL_complaints_2025_11.csv",
@@ -29,9 +24,13 @@ RAW_FILES = [
 
 
 def load_in_order(db_path, filenames):
-    with patch.object(pipeline, "DB_PATH", db_path):
-        for filename in filenames:
-            pipeline.load_month(filename)
+
+    for filename in filenames:
+        pipeline.load_month(
+            filename,
+            db_path=db_path,
+            raw_dir=pipeline.DEFAULT_RAW_DIR
+        )
 
     connection = duckdb.connect(str(db_path))
 
@@ -48,11 +47,14 @@ def load_in_order(db_path, filenames):
     }
 
     connection.close()
+
     return counts
 
 
 def test_forward_and_reverse_loading_match():
-    with TemporaryDirectory() as temp_dir:
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+
         temp_path = Path(temp_dir)
 
         forward_counts = load_in_order(
@@ -68,10 +70,7 @@ def test_forward_and_reverse_loading_match():
         print("\nFORWARD LOADING:", forward_counts)
         print("REVERSE LOADING:", reverse_counts)
 
-        assert forward_counts == reverse_counts, (
-            "Forward and reverse loading produced different counts."
-        )
-
+        assert forward_counts == reverse_counts
         assert forward_counts["load_run_log"] == 12
 
         print("\nSUCCESS: Forward and reverse loading match.")

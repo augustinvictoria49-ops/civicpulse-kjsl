@@ -1,30 +1,25 @@
 
 from pathlib import Path
-import sys
 import tempfile
 import duckdb
 
-# Locate the project and pipeline
-PROJECT_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_DIR / "src"))
-
-import run_pipeline as pipeline
+from src import run_pipeline as pipeline
 
 
 def test_repeat_load():
 
     filename = "KJSL_complaints_2025_11.csv"
 
-    # Create a temporary database for this test
     with tempfile.TemporaryDirectory() as temp_dir:
 
         test_db = Path(temp_dir) / "test_civicpulse.duckdb"
 
-        # Make the real pipeline use the temporary database
-        pipeline.DB_PATH = test_db
-
-        # First load
-        pipeline.load_month(filename)
+        # First load into the temporary database
+        pipeline.load_month(
+            filename,
+            db_path=test_db,
+            raw_dir=pipeline.DEFAULT_RAW_DIR
+        )
 
         con = duckdb.connect(str(test_db))
 
@@ -37,8 +32,12 @@ def test_repeat_load():
 
         con.close()
 
-        # Second load of the same file
-        pipeline.load_month(filename)
+        # Load the same file again
+        pipeline.load_month(
+            filename,
+            db_path=test_db,
+            raw_dir=pipeline.DEFAULT_RAW_DIR
+        )
 
         con = duckdb.connect(str(test_db))
 
@@ -51,7 +50,6 @@ def test_repeat_load():
 
         con.close()
 
-        # Confirm that no additional records were created
         assert before == after, (
             f"Counts changed! Before: {before}, After: {after}"
         )
