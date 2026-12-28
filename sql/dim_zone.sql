@@ -1,5 +1,15 @@
--- This table contains one row for each recorded KJSL zone value,
--- preserving source variations, plus Unallocated for missing zones.
+
+-- Zone dimension: one row for each distinct recorded KJSL zone value.
+--
+-- Missing or blank zone values are assigned to Unallocated.
+--
+-- IMPORTANT:
+-- The locality-to-zone mapping from Mr. Verma is still pending.
+-- Do not infer or assign zones to non-consumer complaints until
+-- the approved mapping is received.
+--
+-- Source zone variations are preserved for now. Standardisation
+-- can be performed after KJSL confirms the approved zone mapping.
 
 CREATE TABLE IF NOT EXISTS dim_zone (
     zone_id INTEGER PRIMARY KEY,
@@ -14,5 +24,10 @@ FROM (
     SELECT DISTINCT
         COALESCE(NULLIF(TRIM(zone), ''), 'Unallocated') AS zone_name
     FROM complaints
+
+    UNION
+
+    SELECT 'Unallocated'
 )
-ON CONFLICT DO NOTHING;
+AS recorded_zones
+ON CONFLICT (zone_name) DO NOTHING;
