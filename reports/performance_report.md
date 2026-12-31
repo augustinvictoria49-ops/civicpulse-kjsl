@@ -1,3 +1,9 @@
+> **ARCHIVED – NOT THE FINAL PERFORMANCE REPORT**
+>
+> This file contains earlier, preliminary calculations and outdated business-rule assumptions. It is retained for project history only and must not be used as the final submission report. Use the current [CivicPulse findings report](../report/findings.md), which contains the final dashboard figures, including **80.5% resolved within target (1,679 of 2,085 eligible complaints)**.
+>
+> The historical figures below have been preserved and have not been silently overwritten.
+
 # CivicPulse - KJSL Complaint Performance Report
 
 **Reporting period:** November 2025 – October 2026
