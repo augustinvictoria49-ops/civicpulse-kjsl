@@ -41,7 +41,7 @@ The processing workflow is:
 4. Apply the approved date, target, and source-classification rules.
 5. Identify records that must be set aside and attach a reason code or exclusion classification.
 6. Load eligible complaint records into DuckDB and build the reporting tables.
-7. reconcile source rows against loaded complaints, set-aside records, and separately classified service requests.
+7. Reconcile source rows against loaded complaints, set-aside records, and separately classified service requests.
 8. Run validation checks and tests before publishing dashboard and report outputs.
 
 Each source row must have one documented outcome. The reconciliation must account for every source row without overlap or omission.
@@ -127,20 +127,20 @@ The row counts must reconcile to the total number of source rows. Tanker request
 
 ## 6. Data model
 
-The DuckDB reporting model includes the following logical tables:
+The DuckDB reporting model uses dimensions, facts, a relationship table, and daily summaries. The key fields below reflect the current SQL definitions in the repository.
 
-| Table | Purpose |
+| Table | Key fields and purpose |
 |---|---|
-| `dim_category` | Approved complaint categories. |
-| `dim_zone` | Source zone labels and the unallocated category. |
-| `dim_calendar` | Calendar dates, weekdays, working-day flags, and public-holiday flags. |
-| `fact_complaints` | Complaint-level records used for reporting. |
-| `fact_targets` | Approved target durations, time basis, and effective dates. |
-| `fact_incidents` | Incident-level records, when populated. |
-| `bridge_incident_complaint` | Links complaints to their associated incidents. |
-| `daily_complaint_summary` | Daily complaint activity by date, category, and zone. |
+| `dim_category` | `category_id`, `category_name`, and `description`; contains the approved complaint categories. |
+| `dim_zone` | `zone_id` and `zone_name`; retains distinct source zone labels and an Unallocated value. Do not consolidate labels until the approved mapping is received. |
+| `dim_calendar` | `calendar_date`, `day`, `month`, `year`, `weekday`, `is_working_day`, and `is_public_holiday`; supplies the date and working-time attributes used by the measures. |
+| `fact_complaints` | `complaint_id`, `registration_date`, `closure_date`, `resolved_date`, `resolved_date_source`, `category_id`, `zone_id`, `complaint_type`, `status`, `source`, `locality`, `source_month`, and `source_file`; contains complaint-level records for reporting. |
+| `fact_targets` | `target_id`, `category_id`, `target_duration`, `target_time_basis`, `effective_from`, `effective_to`, and `source_file`; stores approved targets and effective periods. The end date is exclusive. |
+| `fact_incidents` | `incident_id`, `category_id`, `zone_id`, `locality`, `first_complaint_time`, `last_complaint_time`, and `complaint_count`; provides the incident-level structure when populated. |
+| `bridge_incident_complaint` | `incident_id` and `complaint_id`; links individual complaints to incidents. |
+| `daily_complaint_summary` | `summary_date`, `category_id`, `zone_id`, `complaints_opened`, `complaints_marked_resolved`, `complaints_marked_closed`, and `complaints_still_open`; supports daily activity reporting. |
 
-The current pipeline rebuild check records that eleven database tables are recreated during the clean rebuild. The tables above describe the principal analytical model and do not imply that incident-level data is already populated.
+The pipeline also uses operational tables for staged complaints, set-aside records, and monthly load history. The Week 4 Task 3 rebuild check records that eleven database tables are recreated during a clean rebuild.
 
 **Calendar implementation note:** The current `sql/dim_calendar.sql` still contains comments describing the working-day values as provisional and inserts `NULL` for `is_public_holiday`. This is inconsistent with the instruction to use the working-day and holiday flags already available in the existing calendar. The SQL and calendar source must be aligned and verified before a new database rebuild is treated as final.
 
