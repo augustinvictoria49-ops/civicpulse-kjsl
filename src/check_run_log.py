@@ -1,4 +1,3 @@
-
 from pathlib import Path
 import duckdb
 
@@ -15,7 +14,13 @@ result = con.execute("""
         source_file,
         rows_read,
         rows_loaded,
-        rows_set_aside
+        rows_set_aside,
+        rows_service_requests_excluded,
+        rows_read = (
+            rows_loaded
+            + rows_set_aside
+            + rows_service_requests_excluded
+        ) AS reconciles
     FROM load_run_log
     ORDER BY source_file
 """).fetchall()
