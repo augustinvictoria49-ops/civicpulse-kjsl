@@ -18,16 +18,20 @@ The project also supports broader complaint-performance reporting, data-quality 
 
 ## 2. Tools and project components
 
-| Component | Purpose |
+| Component | Purpose and current project evidence |
 |---|---|
-| Python | Loading, validating, transforming, and checking monthly complaint files. |
-| Pandas | Handling tabular source data and date transformations. |
-| DuckDB | Storing processed complaint data and analytical tables. |
-| SQL | Creating dimensions and fact tables, and producing reporting datasets. |
-| Streamlit | Presenting interactive dashboard filters, measures, tables, and charts. |
-| Git and GitHub | Version control, code review, and project documentation. |
+| Python | Runs the monthly loading pipeline, date transformations, validation logic, and supporting scripts. |
+| Pandas | Reads and transforms the monthly complaint files; used directly in `src/run_pipeline.py`. |
+| DuckDB | Stores the processed complaint records and analytical tables; used by the pipeline and measure calculations. |
+| SQL | Creates the reporting dimensions and fact tables and supports the analytical model. |
+| Streamlit | Runs the interactive complaint-performance dashboard in `dashboard/app.py`. |
+| Git and GitHub | Provides version control, pull-request review, source-code storage, and project documentation. |
+| Docker | Provides a containerisation setup through the repository's `Dockerfile` and Docker instructions in the README. The current Docker setup still needs correction and an end-to-end run check before it can be described as working. |
+| Pandera | Listed in `requirements.txt` as a data-validation dependency. Its use is not currently integrated into the main loading pipeline reviewed on `main`. |
+| Parquet / PyArrow | Parquet is listed in the README and `pyarrow` is listed in `requirements.txt`. The current main pipeline does not show a Parquet read/write step, so this is recorded as declared format support rather than a verified pipeline output. |
+| GitHub Actions | Included in the earlier tooling plan, but no workflow files are present on the current `main` branch. It is not described as an active automation component. |
 
-The repository also contains the project pipeline, SQL table definitions, automated tests, dashboard code, and supporting reports.
+The repository also contains the project pipeline, SQL table definitions, automated tests, dashboard code, supporting reports, and deployment-related files.
 
 ## 3. Data sources and processing
 
@@ -194,6 +198,10 @@ The Week 4 privacy and clean-rebuild check is documented in `reports/week4_task3
 | Calendar holiday flags | SQL currently needs alignment with the instruction to use the existing calendar flags. |
 | Incident-level measures | Not available until incident records and bridge links are populated and validated. |
 | Privacy checks | Documented in the Week 4 Task 3 check. |
+| Docker packaging | A Dockerfile and README instructions exist. The image definition currently omits the SQL directory and its default command does not provide the required monthly filenames; end-to-end Docker execution is not verified. |
+| Pandera validation | Dependency is listed, but integration into the main pipeline is not present in the reviewed code. |
+| Parquet processing | README and dependency list mention Parquet/PyArrow; a current pipeline read/write step has not been verified. |
+| GitHub Actions | No workflow files are present on the current main branch. |
 | Technical review and final approval | Pending. |
 
 ## 11. Review and approval
