@@ -102,6 +102,8 @@ The database also contains different zone labels, including `ZONE 4`, `Zone 4`, 
 
 The current figures therefore identify ZONE 4 as an important area for investigation, but they do not establish a final ranking of operational zones.
 
+The tanker deployment log remains outstanding, pending confirmation of its dispatch by the client. However, the client confirmed that the zone figures and late-repair analysis do not depend on this log. Therefore, these analyses have continued without waiting for the tanker records. Tanker-related reporting will be updated separately if the deployment records are received.
+
 **Chart 1 – Observed Leak Repair Miss Rate by Source Zone Label**
 
 ![Observed Leak Repair Miss Rate by Source Zone Label](charts/chart1_zone_miss_rate.png)
@@ -191,6 +193,10 @@ Four records in the September 2026 source file have registration dates belonging
 - August: 3,445 by source month and 3,449 by registration month.
 - September: 3,253 by source month and 3,249 by registration month.
 
+**September 2026 timestamp correction**
+
+Following a server change, the September 2026 source records were supplied in Coordinated Universal Time (UTC) rather than Indian Standard Time (IST). A five-hour-and-thirty-minute adjustment (UTC+05:30) was applied to convert the timestamps to IST before processing and analysis. This ensured that registration and resolution timestamps were interpreted using the client's local time.
+
 These records are accounted for and do not represent missing records.
 
 ### 6.3 Resolution date completeness
@@ -230,14 +236,16 @@ Incident-level performance measures cannot therefore be reported at this stage. 
 
 1. **Prioritise investigation of ZONE 4, ZONE 7B and ZONE 9.** Review missed eligible leak repairs, investigate the high number of records excluded because of invalid date order in ZONE 4, and confirm the approved locality-to-zone mapping before finalising zone comparisons.
 
-2. **Improve resolution-date and data-quality completeness.** Investigate invalid date sequences and reduce missing resolution dates. Preserve the distinction between actual and estimated resolution dates so that performance calculations are reliable and transparent. Obtain and populate the approved public-holiday calendar.
+2. **Improve resolution-date and data-quality completeness.** Investigate invalid date sequences and reduce missing resolution dates. Preserve the distinction between actual and estimated resolution dates, and ensure timestamps are consistently converted to Indian Standard Time before analysis. Obtain and populate the approved public-holiday calendar.
 
 3. **Monitor leak repair performance monthly.** Use the monthly miss rates and eligible complaint counts to identify changes in performance, investigate increases in missed targets and assess whether corrective actions are producing improvements.
 
 ## 8. Conclusion
 
-The analysis identifies ZONE 7B and ZONE 9 as having the highest observed miss rates among source zone labels with meaningful eligible samples, while ZONE 4 recorded the highest number of missed targets and a substantial number of excluded records. Monthly results show fluctuating leak repair target attainment, with a notable increase following the April 2026 target change.
+The analysis identifies ZONE 7B and ZONE 9 as having the highest observed miss rates among source zone labels with meaningful eligible samples, while ZONE 4 recorded the highest number of missed targets and a substantial number of excluded records. Monthly results show fluctuating leak repair target attainment, with a notable increase following the April 2026 target change. Comparisons across this period should therefore be interpreted with the change in target requirements in mind.
 
 However, the findings remain provisional because of inconsistent zone labels, invalid date sequences, estimated resolution dates and the incomplete public-holiday calendar. The large number of records excluded from performance calculations also limits the conclusions that can be drawn.
+
+The official locality-to-zone mapping and tanker deployment log remain outstanding. However, the absence of the tanker log has not prevented the zone figures and late-repair analysis from being completed.
 
 The results provide KJSL with an initial evidence-based view of service performance and a basis for further investigation and improvement.
