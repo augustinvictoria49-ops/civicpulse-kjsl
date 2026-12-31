@@ -157,7 +157,6 @@ The DuckDB reporting model uses dimensions, facts, a relationship table, and dai
 | `dim_zone` | `zone_id` and `zone_name`; retains distinct source zone labels and an Unallocated value. Do not consolidate labels until the approved mapping is received. |
 | `dim_calendar` | `calendar_date`, `day`, `month`, `year`, `weekday`, `is_working_day`, and `is_public_holiday`; supplies the date and working-time attributes used by the measures. |
 | `fact_complaints` | `complaint_id`, `registration_date`, `closure_date`, `resolved_date`, `resolved_date_source`, `category_id`, `zone_id`, `complaint_type`, `status`, `source`, `locality`, `source_month`, and `source_file`; contains complaint-level records for reporting. In the current pipeline, `complaint_id` is populated from source `COMP_NO`. |
-
 | `fact_targets` | `target_id`, `category_id`, `target_duration`, `target_time_basis`, `effective_from`, `effective_to`, and `source_file`; stores approved targets and effective periods. The end date is exclusive. |
 | `fact_incidents` | `incident_id`, `category_id`, `zone_id`, `locality`, `first_complaint_time`, `last_complaint_time`, and `complaint_count`; provides the incident-level structure when populated. |
 | `bridge_incident_complaint` | `incident_id` and `complaint_id`; links individual complaints to incidents. |
@@ -170,6 +169,8 @@ The pipeline also uses operational tables for staged complaints, set-aside recor
 The earlier design proposed grouping complaints into a common incident when they share the same complaint type/category, zone, and locality and are reported within a six-hour period. This is retained here as a **proposed grouping approach**, not as a separately reconfirmed client rule. The current repository creates the incident and complaint-link table structures, but the findings report states that they are not populated. The grouping logic and incident links must therefore be implemented and validated before any incident figures are reported. The confirmed incident resolution rule remains that an incident is resolved when at least 90% of its linked complaints are resolved.
 
 The Week 4 Task 3 rebuild check records that eleven database tables are recreated during a clean rebuild.
+
+**Category mapping note:** The current `dim_category` contains six approved categories. The complaint fact SQL matches source complaint types to those names after trimming and case normalisation; other category variations are not automatically mapped. Unknown values need an explicit review or mapping rule rather than being silently grouped.
 
 **Calendar implementation note:** The current `sql/dim_calendar.sql` still contains comments describing the working-day values as provisional and inserts `NULL` for `is_public_holiday`. This is inconsistent with the instruction to use the working-day and holiday flags already available in the existing calendar. The SQL and calendar source must be aligned and verified before a new database rebuild is treated as final.
 
@@ -229,7 +230,9 @@ The Week 4 privacy and clean-rebuild check is documented in `reports/week4_task3
 | Row-level validation codes | Resolution-before-registration, unknown category, invalid status, and invalid record structure checks require implementation or verification in the main pipeline. |
 | Duplicate audit trail | Duplicate complaint numbers are detected, but a link from a set-aside duplicate to the retained canonical complaint is not currently stored. |
 | Monthly data-quality notes | A per-file quality summary remains a reporting requirement; a full set of monthly notes is not present in the reviewed main branch. |
-| Billing complaint treatment | Earlier design required valid billing complaints to be retained but excluded from measures; current approved category dimension does not contain billing, so treatment needs confirmation if such rows occur. |
+| Billing complaint treatment | Earlier design required valid billing complaints to be retained but excluded from measures; the current approved category dimension has no billing category, so treatment needs confirmation if such rows occur. |
+| Complaint age | Retained from the earlier output scope as an additional analysis for unresolved complaints; not identified as a current dashboard measure in the reviewed app. |
+| Category mapping | The six approved category names are matched after case/whitespace normalisation; a complete exception/mapping workflow for unknown category values still needs implementation. |
 | Privacy checks | Documented in the Week 4 Task 3 check. |
 | Docker packaging | A Dockerfile and README instructions exist. The image definition currently omits the SQL directory and its default command does not provide the required monthly filenames; end-to-end Docker execution is not verified. |
 | Pandera validation | Dependency is listed, but integration into the main pipeline is not present in the reviewed code. |
