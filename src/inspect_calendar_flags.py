@@ -13,7 +13,8 @@ def inspect_calendar(db_path):
     if not db_path.exists():
         raise FileNotFoundError(f"Database not found: {db_path}")
 
-    with duckdb.connect(str(db_path), read_only=True) as con:
+    con = duckdb.connect(str(db_path), read_only=True)
+    try:
         table_exists = con.execute("""
             SELECT COUNT(*)
             FROM information_schema.tables
@@ -83,6 +84,8 @@ def inspect_calendar(db_path):
             print("No dates are currently marked as public holidays.")
 
         return summary, known_holidays
+    finally:
+        con.close()
 
 
 def main():
