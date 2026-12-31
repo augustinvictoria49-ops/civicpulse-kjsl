@@ -196,6 +196,22 @@ def ensure_tables(con):
         )
     """)
 
+    # Keep valid tanker service requests separate from complaint rejects.
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS service_requests_excluded (
+            source_comp_no VARCHAR,
+            source_row_number INTEGER,
+            request_type VARCHAR,
+            registration_date VARCHAR,
+            zone VARCHAR,
+            status VARCHAR,
+            source VARCHAR,
+            locality VARCHAR,
+            source_month VARCHAR,
+            source_file VARCHAR
+        )
+    """)
+
     con.execute("""
         CREATE TABLE IF NOT EXISTS load_run_log (
             run_id INTEGER,
@@ -203,8 +219,15 @@ def ensure_tables(con):
             rows_read INTEGER,
             rows_loaded INTEGER,
             rows_set_aside INTEGER,
+            rows_service_requests_excluded INTEGER DEFAULT 0,
             run_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
+    """)
+
+    # Add the field safely when opening an existing project database.
+    con.execute("""
+        ALTER TABLE load_run_log
+        ADD COLUMN IF NOT EXISTS rows_service_requests_excluded INTEGER DEFAULT 0
     """)
 
 
@@ -269,6 +292,8 @@ def load_month(
     )
 
     rows_read = len(df)
+    # One-based row number within the source data (header excluded).
+    df["source_row_number"] = range(1, rows_read + 1)
 
     required_columns = [
         "COMP_NO",
@@ -306,6 +331,19 @@ def load_month(
     # Apply the date rules.
     df = prepare_dates(df, source_month)
 
+    # Tanker requests are service requests, not complaints.
+    # Classify them before complaint validation and duplicate checks.
+    tanker_mask = (
+        df["COMP_TYPE"]
+        .fillna("")
+        .astype(str)
+        .str.strip()
+        .str.upper()
+        .eq("TANKER REQUEST")
+    )
+    tanker_requests = df.loc[tanker_mask].copy()
+    complaint_rows = df.loc[~tanker_mask].copy()
+
 
     # --------------------------------------------------
     # 6. VALIDATION REASONS
@@ -313,7 +351,7 @@ def load_month(
 
     reasons = []
 
-    for _, row in df.iterrows():
+    for _, row in complaint_rows.iterrows():
 
         reason = []
 
@@ -343,12 +381,24 @@ def load_month(
         ):
             reason.append("CLOSE_BEFORE_REG")
 
-        if str(row["COMP_TYPE"]).strip().upper() == "TEST":
+        # The client requires records resolved before registration
+        # to be set aside, without changing either timestamp.
+        if (
+            pd.notna(row["registration_parsed"])
+            and pd.notna(row["resolved_parsed"])
+            and row["resolved_parsed"] < row["registration_parsed"]
+        ):
+            reason.append("RESOLVED_BEFORE_REG")
+
+        if (
+            pd.notna(row["COMP_TYPE"])
+            and str(row["COMP_TYPE"]).strip().upper() == "TEST"
+        ):
             reason.append("TEST_RECORD")
 
         reasons.append("|".join(reason))
 
-    df["set_aside_reason"] = reasons
+    complaint_rows["set_aside_reason"] = reasons
 
 
     # --------------------------------------------------
@@ -402,7 +452,7 @@ def load_month(
         }
 
         ids = (
-            df["COMP_NO"]
+            complaint_rows["COMP_NO"]
             .fillna("")
             .astype(str)
             .str.strip()
@@ -425,13 +475,13 @@ def load_month(
             | cross_file_duplicates
         )
 
-        for index in df.index[duplicate_mask]:
+        for index in complaint_rows.index[duplicate_mask]:
 
-            current = df.at[index, "set_aside_reason"]
+            current = complaint_rows.at[index, "set_aside_reason"]
 
             if "DUPLICATE_REVIEW" not in current.split("|"):
 
-                df.at[index, "set_aside_reason"] = (
+                complaint_rows.at[index, "set_aside_reason"] = (
                     f"{current}|DUPLICATE_REVIEW".strip("|")
                 )
 
@@ -440,13 +490,39 @@ def load_month(
         # 8. SEPARATE VALID AND REJECTED RECORDS
         # --------------------------------------------------
 
-        set_aside = df[
-            df["set_aside_reason"] != ""
+        set_aside = complaint_rows[
+            complaint_rows["set_aside_reason"] != ""
         ].copy()
 
-        loaded = df[
-            df["set_aside_reason"] == ""
+        loaded = complaint_rows[
+            complaint_rows["set_aside_reason"] == ""
         ].copy()
+
+        tanker_output = tanker_requests[[
+            "COMP_NO",
+            "source_row_number",
+            "COMP_TYPE",
+            "registration_date",
+            "ZONE",
+            "STATUS",
+            "SOURCE",
+            "LOCALITY",
+            "source_month",
+            "source_file",
+        ]].copy()
+
+        tanker_output.columns = [
+            "source_comp_no",
+            "source_row_number",
+            "request_type",
+            "registration_date",
+            "zone",
+            "status",
+            "source",
+            "locality",
+            "source_month",
+            "source_file",
+        ]
 
         loaded_output = loaded[[
             "COMP_NO",
@@ -494,6 +570,15 @@ def load_month(
 
         rows_loaded = len(loaded_output)
         rows_set_aside = len(set_aside_output)
+        rows_service_requests_excluded = len(tanker_output)
+
+        if rows_read != rows_loaded + rows_set_aside + rows_service_requests_excluded:
+            raise RuntimeError(
+                "Source-row reconciliation failed: "
+                f"{rows_read} read != {rows_loaded} loaded + "
+                f"{rows_set_aside} set aside + "
+                f"{rows_service_requests_excluded} service requests excluded."
+            )
 
 
         # --------------------------------------------------
@@ -515,6 +600,11 @@ def load_month(
         con.register(
             "set_aside_data",
             set_aside_output
+        )
+
+        con.register(
+            "tanker_requests_data",
+            tanker_output
         )
 
         con.execute("""
@@ -564,20 +654,49 @@ def load_month(
         """)
 
         con.execute("""
+            INSERT INTO service_requests_excluded (
+                source_comp_no,
+                source_row_number,
+                request_type,
+                registration_date,
+                zone,
+                status,
+                source,
+                locality,
+                source_month,
+                source_file
+            )
+            SELECT
+                source_comp_no,
+                source_row_number,
+                request_type,
+                registration_date,
+                zone,
+                status,
+                source,
+                locality,
+                source_month,
+                source_file
+            FROM tanker_requests_data
+        """)
+
+        con.execute("""
             INSERT INTO load_run_log (
                 run_id,
                 source_file,
                 rows_read,
                 rows_loaded,
-                rows_set_aside
+                rows_set_aside,
+                rows_service_requests_excluded
             )
-            VALUES (?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?)
         """, [
             next_run_id,
             filename,
             rows_read,
             rows_loaded,
             rows_set_aside,
+            rows_service_requests_excluded,
         ])
 
         con.execute("COMMIT")
@@ -586,6 +705,7 @@ def load_month(
         print("Rows read:", rows_read)
         print("Rows loaded:", rows_loaded)
         print("Rows set aside:", rows_set_aside)
+        print("Tanker service requests excluded:", rows_service_requests_excluded)
 
         print(
             "Actual resolution dates:",
@@ -619,7 +739,11 @@ def load_month(
 
         print(
             "Reconciliation:",
-            rows_read == rows_loaded + rows_set_aside
+            rows_read == (
+                rows_loaded
+                + rows_set_aside
+                + rows_service_requests_excluded
+            )
         )
 
     except Exception:
