@@ -50,6 +50,14 @@ The processing workflow is:
 
 Each source row must have one documented outcome. The reconciliation must account for every source row without overlap or omission.
 
+### Source traceability and repeatable loading
+
+The earlier design also called for retaining the source complaint reference, original source row position, source category, source zone, source month, and source filename so that processed records can be traced back to their monthly source. The raw files must remain unchanged and outside version control.
+
+**Current schema distinction:** The current pipeline writes the source `COMP_NO` value into `complaint_id`; it does not create a separate internal complaint key and `source_comp_no` field. The current complaint fact table also does not retain `source_row_number`, `source_category`, or `source_zone` as separate columns. These are lineage fields from the earlier design and should be retained in a staging or audit layer if row-level source tracing is required. Do not describe them as already implemented.
+
+Monthly files should be loadable in any order, and repeat processing should not create duplicate complaint records. Duplicate source rows should be recorded, and where a duplicate match is confirmed, the set-aside record should retain a reference to the complaint record kept as the canonical record. The current pipeline checks previously loaded files and duplicate complaint numbers, but it does not yet retain a canonical-record link for set-aside duplicates.
+
 ## 4. Confirmed client business rules
 
 ### 4.1 Resolution endpoint and date handling
@@ -86,7 +94,8 @@ The September 2026 source timestamps were supplied in UTC following a server cha
 
 - Preserve differently formatted source zone labels separately until the official locality-to-zone mapping is received and approved.
 - Do not combine labels such as `ZONE 4`, `Zone 4`, `ZONE-4`, and `Z-04` based only on their appearance.
-- The official locality-to-zone mapping list is still outstanding from Mr. Verma. Until it is received and applied, unmatched or unallocated records must remain clearly identified rather than assigned to an assumed zone.
+- The official locality-to-zone mapping list (covering approximately 300 locality names in the earlier project notes) is still outstanding from Mr. Verma. When received and approved, use it to assign localities, including non-consumer records, to their correct zones.
+- Until the mapping is received and applied, unmatched or unallocated records must remain clearly identified rather than assigned to an assumed zone.
 
 ### 4.5 Tanker requests and deployments
 
@@ -114,20 +123,29 @@ The validation and exclusion categories include:
 | `RESOLVED_BEFORE_REG` | Set aside when the resolution date precedes registration. |
 | `UNKNOWN_CATEGORY` | Set aside or flagged for review when the complaint category cannot be mapped to an approved category. |
 | `INVALID_STATUS` | Set aside or flagged when the status is not accepted by the agreed validation rules. |
+| `INVALID_RECORD_STRUCTURE` | Record or file does not follow the expected structure and cannot be safely processed. |
 | `TEST_RECORD` | Exclude from complaint measures and set aside. |
-| `DUPLICATE_REVIEW` | Set aside duplicate source rows pending the approved duplicate-handling rule. |
+| `DUPLICATE_REVIEW` | Set aside duplicate source rows; where a duplicate match is confirmed, retain a reference to the canonical complaint record. |
 | `TANKER_REQUEST` | Classify separately as a non-complaint service request; exclude from complaint measures. |
 
 Blank closure dates are valid for records that remain open. Missing or unmatched zone values alone do not make a complaint invalid; retain those records with an Unallocated or source-zone label as appropriate.
 
-**Implementation note:** The current main-branch pipeline checks closure-before-registration, but the code review did not identify an equivalent validation check for `resolved_parsed` before loading. The required `RESOLVED_BEFORE_REG` check must be added and tested so the implemented process matches the client's instruction.
+**Implementation notes:** The current main-branch pipeline checks closure-before-registration, but the code review did not identify an equivalent validation check for `resolved_parsed` before loading. The required `RESOLVED_BEFORE_REG` check must be added and tested. The loader also does not currently generate row-level `UNKNOWN_CATEGORY`, `INVALID_STATUS`, or `INVALID_RECORD_STRUCTURE` reason codes; unknown categories can pass through the left join with a missing category key. These checks must be implemented or their treatment explicitly documented before the validation design is described as complete.
+
+The earlier design stated that valid billing complaints should be retained but excluded from agreed performance measures. The current approved category dimension contains six categories and does not include a billing category. Therefore, this earlier rule is retained as an item requiring clarification if billing records occur in the source files; do not silently map them to another category or count them as an approved complaint category.
 
 The reconciliation must separately identify:
 - rows loaded as eligible complaint records;
 - complaint rows set aside for validation, test, or duplicate review; and
 - tanker service requests excluded from complaint processing.
 
-The row counts must reconcile to the total number of source rows. Tanker requests must not be counted as successfully loaded complaints.
+The row counts must reconcile to the total number of source rows. Once tanker requests are separately classified by the pipeline, the reconciliation should be:
+
+`Rows read = eligible complaints loaded + complaint rows set aside + tanker service requests excluded`
+
+Each outcome must be mutually exclusive. The current loader does not yet maintain a separate tanker-exclusion count, so this three-way reconciliation is a required implementation change, not a claim about the present load log.
+
+A monthly data-quality note should also be prepared for each source file. It should report rows read, loaded, set aside, and separately excluded; reason-code counts; duplicate records; missing or unmatched zone values; and other material data-quality issues. The current repository contains aggregate checks and reports, but the reviewed main branch does not yet provide a complete twelve-file set of these monthly notes.
 
 ## 6. Data model
 
@@ -138,13 +156,20 @@ The DuckDB reporting model uses dimensions, facts, a relationship table, and dai
 | `dim_category` | `category_id`, `category_name`, and `description`; contains the approved complaint categories. |
 | `dim_zone` | `zone_id` and `zone_name`; retains distinct source zone labels and an Unallocated value. Do not consolidate labels until the approved mapping is received. |
 | `dim_calendar` | `calendar_date`, `day`, `month`, `year`, `weekday`, `is_working_day`, and `is_public_holiday`; supplies the date and working-time attributes used by the measures. |
-| `fact_complaints` | `complaint_id`, `registration_date`, `closure_date`, `resolved_date`, `resolved_date_source`, `category_id`, `zone_id`, `complaint_type`, `status`, `source`, `locality`, `source_month`, and `source_file`; contains complaint-level records for reporting. |
+| `fact_complaints` | `complaint_id`, `registration_date`, `closure_date`, `resolved_date`, `resolved_date_source`, `category_id`, `zone_id`, `complaint_type`, `status`, `source`, `locality`, `source_month`, and `source_file`; contains complaint-level records for reporting. In the current pipeline, `complaint_id` is populated from source `COMP_NO`. |
+
 | `fact_targets` | `target_id`, `category_id`, `target_duration`, `target_time_basis`, `effective_from`, `effective_to`, and `source_file`; stores approved targets and effective periods. The end date is exclusive. |
 | `fact_incidents` | `incident_id`, `category_id`, `zone_id`, `locality`, `first_complaint_time`, `last_complaint_time`, and `complaint_count`; provides the incident-level structure when populated. |
 | `bridge_incident_complaint` | `incident_id` and `complaint_id`; links individual complaints to incidents. |
 | `daily_complaint_summary` | `summary_date`, `category_id`, `zone_id`, `complaints_opened`, `complaints_marked_resolved`, `complaints_marked_closed`, and `complaints_still_open`; supports daily activity reporting. |
 
-The pipeline also uses operational tables for staged complaints, set-aside records, and monthly load history. The Week 4 Task 3 rebuild check records that eleven database tables are recreated during a clean rebuild.
+The pipeline also uses operational tables for staged complaints, set-aside records, and monthly load history. The load log records the source file, rows read, rows loaded, rows set aside, and run time.
+
+### Incident grouping design
+
+The earlier design proposed grouping complaints into a common incident when they share the same complaint type/category, zone, and locality and are reported within a six-hour period. This is retained here as a **proposed grouping approach**, not as a separately reconfirmed client rule. The current repository creates the incident and complaint-link table structures, but the findings report states that they are not populated. The grouping logic and incident links must therefore be implemented and validated before any incident figures are reported. The confirmed incident resolution rule remains that an incident is resolved when at least 90% of its linked complaints are resolved.
+
+The Week 4 Task 3 rebuild check records that eleven database tables are recreated during a clean rebuild.
 
 **Calendar implementation note:** The current `sql/dim_calendar.sql` still contains comments describing the working-day values as provisional and inserts `NULL` for `is_public_holiday`. This is inconsistent with the instruction to use the working-day and holiday flags already available in the existing calendar. The SQL and calendar source must be aligned and verified before a new database rebuild is treated as final.
 
@@ -162,13 +187,15 @@ The five core measures are defined separately for complaints and incidents:
 
 For within-target measures, report the numerator and eligible denominator alongside the percentage. Keep actual, estimated, missing, and invalid resolution-date groups visible in data-quality reporting.
 
-Additional complaint reporting includes leak repairs missing their target, leak repair target attainment by zone and month, daily complaint activity, daily backlog, and the monthly regulatory return. The formal monthly return must follow the client's prescribed format and filing requirements.
+Additional complaint reporting includes leak repairs missing their target, leak repair target attainment by zone and month, daily complaint activity, daily backlog, complaint age for unresolved complaints, and the monthly regulatory return. Tanker deployments by zone remain a separate reporting output dependent on the outstanding deployment log. The formal monthly return must follow the client's prescribed format and filing requirements.
+
+Display percentages in project reports and dashboards to one decimal place. Present whole-number figures in monthly regulatory returns where required by the regulator's reporting format.
 
 Incident-level measures must not be inferred from complaint totals. The current findings report states that incident records and complaint-to-incident links are not populated; incident-level results are therefore not currently available.
 
 ## 8. Dashboard and findings report
 
-The Streamlit dashboard supports complaint-performance analysis through reporting-period, complaint-category, and zone filters. It includes headline measures, zone comparisons, and trend visualisations.
+The Streamlit dashboard supports complaint-performance analysis through reporting-period, complaint-category, and zone filters. Its current code includes headline measures, an area/zone complaint and backlog summary, a daily complaint trend, and zone/month leakage target-performance views. The earlier dashboard design also called for a ranked zone-performance table and daily backlog trend; these should remain part of the intended dashboard scope where the available output data supports them. Incident-level views must not be presented until incident records and links have been populated and validated.
 
 The findings report covers November 2025 through October 2026 and answers the primary question about missed leak-repair targets by source zone label and monthly trend. It contains no more than six charts and no more than three recommendations.
 
@@ -197,6 +224,12 @@ The Week 4 privacy and clean-rebuild check is documented in `reports/week4_task3
 | Tanker deployment reporting | Pending receipt of the separate tanker log. |
 | Calendar holiday flags | SQL currently needs alignment with the instruction to use the existing calendar flags. |
 | Incident-level measures | Not available until incident records and bridge links are populated and validated. |
+| Incident grouping | The earlier six-hour same-type/category, zone, and locality rule is retained as a proposed design pending confirmation and implementation. |
+| Source row lineage | Source file and month are retained; separate source row number, source category, source zone, and canonical duplicate link are not present in the current fact/set-aside schema. |
+| Row-level validation codes | Resolution-before-registration, unknown category, invalid status, and invalid record structure checks require implementation or verification in the main pipeline. |
+| Duplicate audit trail | Duplicate complaint numbers are detected, but a link from a set-aside duplicate to the retained canonical complaint is not currently stored. |
+| Monthly data-quality notes | A per-file quality summary remains a reporting requirement; a full set of monthly notes is not present in the reviewed main branch. |
+| Billing complaint treatment | Earlier design required valid billing complaints to be retained but excluded from measures; current approved category dimension does not contain billing, so treatment needs confirmation if such rows occur. |
 | Privacy checks | Documented in the Week 4 Task 3 check. |
 | Docker packaging | A Dockerfile and README instructions exist. The image definition currently omits the SQL directory and its default command does not provide the required monthly filenames; end-to-end Docker execution is not verified. |
 | Pandera validation | Dependency is listed, but integration into the main pipeline is not present in the reviewed code. |
