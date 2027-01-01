@@ -139,11 +139,14 @@ The application reads the committed files in `dashboard/submission_exports/`. Th
 
 ## Run automated tests
 
+Install the test runner and run the self-contained automated tests:
+
 ```powershell
-python -m unittest discover -s tests -v
+python -m pip install pytest
+python -m pytest -q tests/test_measures.py tests/test_tanker_and_resolution_validation.py
 ```
 
-The Week 4 Task 3 rebuild note records the verification run and test result obtained during the project. Run the tests locally after setting up the environment to verify the current checkout.
+GitHub Actions runs this same test command automatically on pushes and pull requests targeting `main`. The month-order and repeat-load checks use the original monthly complaint files, which are excluded from the public repository; run those checks locally when the authorised source files are available.
 
 ## Reports and evidence
 
