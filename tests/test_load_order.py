@@ -1,4 +1,3 @@
-
 import tempfile
 from pathlib import Path
 
@@ -24,7 +23,6 @@ RAW_FILES = [
 
 
 def load_in_order(db_path, filenames):
-
     for filename in filenames:
         pipeline.load_month(
             filename,
@@ -33,28 +31,29 @@ def load_in_order(db_path, filenames):
         )
 
     connection = duckdb.connect(str(db_path))
-
-    counts = {
-        "complaints": connection.execute(
-            "SELECT COUNT(*) FROM complaints"
-        ).fetchone()[0],
-        "complaints_set_aside": connection.execute(
-            "SELECT COUNT(*) FROM complaints_set_aside"
-        ).fetchone()[0],
-        "load_run_log": connection.execute(
-            "SELECT COUNT(*) FROM load_run_log"
-        ).fetchone()[0],
-    }
-
-    connection.close()
+    try:
+        counts = {
+            "complaints": connection.execute(
+                "SELECT COUNT(*) FROM complaints"
+            ).fetchone()[0],
+            "complaints_set_aside": connection.execute(
+                "SELECT COUNT(*) FROM complaints_set_aside"
+            ).fetchone()[0],
+            "service_requests_excluded": connection.execute(
+                "SELECT COUNT(*) FROM service_requests_excluded"
+            ).fetchone()[0],
+            "load_run_log": connection.execute(
+                "SELECT COUNT(*) FROM load_run_log"
+            ).fetchone()[0],
+        }
+    finally:
+        connection.close()
 
     return counts
 
 
 def test_forward_and_reverse_loading_match():
-
     with tempfile.TemporaryDirectory() as temp_dir:
-
         temp_path = Path(temp_dir)
 
         forward_counts = load_in_order(

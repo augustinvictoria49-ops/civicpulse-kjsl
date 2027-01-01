@@ -106,7 +106,7 @@ Tanker requests are service requests, not consumer complaints.
 - Report tanker deployments separately by zone using the client's tanker deployment log.
 - The tanker deployment log remains outstanding. The absence of this log does not prevent the zone-level leak-repair figures or late-repair analysis from being completed.
 
-**Implementation note:** The current `main` version of `src/run_pipeline.py` does not explicitly identify and exclude records where `COMP_TYPE` is `TANKER REQUEST`. The approved rule is clear, but this pipeline behaviour still requires a targeted code change and a clean rebuild before the implementation can be described as fully aligned.
+**Implementation note:** The pipeline change in this branch classifies rows where `COMP_TYPE` is `TANKER REQUEST` into a separate `service_requests_excluded` table rather than loading them as complaints or mixing them with validation failures. The load log gains a separate service-request exclusion count. This change still requires review, automated test execution, and a clean twelve-month rebuild before the resulting counts can be treated as verified.
 
 ## 5. Data validation, exclusions, and reconciliation
 
@@ -130,7 +130,7 @@ The validation and exclusion categories include:
 
 Blank closure dates are valid for records that remain open. Missing or unmatched zone values alone do not make a complaint invalid; retain those records with an Unallocated or source-zone label as appropriate.
 
-**Implementation notes:** The current main-branch pipeline checks closure-before-registration, but the code review did not identify an equivalent validation check for `resolved_parsed` before loading. The required `RESOLVED_BEFORE_REG` check must be added and tested. The loader also does not currently generate row-level `UNKNOWN_CATEGORY`, `INVALID_STATUS`, or `INVALID_RECORD_STRUCTURE` reason codes; unknown categories can pass through the left join with a missing category key. These checks must be implemented or their treatment explicitly documented before the validation design is described as complete.
+**Implementation notes:** The pipeline change in this branch adds a `RESOLVED_BEFORE_REG` validation check after applying the approved actual/estimated resolution-date rules. A record with a parsed resolution date before registration is set aside without changing either date. Automated test execution and a clean twelve-month rebuild are still pending. The loader also does not currently generate row-level `UNKNOWN_CATEGORY`, `INVALID_STATUS`, or `INVALID_RECORD_STRUCTURE` reason codes; unknown categories can pass through the left join with a missing category key. These checks must be implemented or their treatment explicitly documented before the validation design is described as complete.
 
 The earlier design stated that valid billing complaints should be retained but excluded from agreed performance measures. The current approved category dimension contains six categories and does not include a billing category. Therefore, this earlier rule is retained as an item requiring clarification if billing records occur in the source files; do not silently map them to another category or count them as an approved complaint category.
 
@@ -162,7 +162,7 @@ The DuckDB reporting model uses dimensions, facts, a relationship table, and dai
 | `bridge_incident_complaint` | `incident_id` and `complaint_id`; links individual complaints to incidents. |
 | `daily_complaint_summary` | `summary_date`, `category_id`, `zone_id`, `complaints_opened`, `complaints_marked_resolved`, `complaints_marked_closed`, and `complaints_still_open`; supports daily activity reporting. |
 
-The pipeline also uses operational tables for staged complaints, set-aside records, and monthly load history. The load log records the source file, rows read, rows loaded, rows set aside, and run time.
+The pipeline also uses operational tables for staged complaints, set-aside records, separately excluded service requests, and monthly load history. The `service_requests_excluded` table retains the source request reference, source row number, request type, registration date, zone, status, channel, locality, source month, and source filename; it excludes consumer names and mobile numbers. The load log records the source file, rows read, rows loaded, rows set aside, separately excluded service requests, and run time.
 
 ### Incident grouping design
 
@@ -217,11 +217,11 @@ The Week 4 privacy and clean-rebuild check is documented in `reports/week4_task3
 | Area | Current status |
 |---|---|
 | Twelve-month pipeline and database rebuild | Rebuild documented in the Week 4 Task 3 check. |
-| Resolution endpoint and historical date estimation | Implemented in the main pipeline; invalid resolution-before-registration validation still requires a targeted check. |
+| Resolution endpoint and historical date estimation | Actual/estimated date handling is in the main pipeline; a targeted `RESOLVED_BEFORE_REG` validation change is prepared, pending test execution and clean rebuild. |
 | Leak repair target change | Approved rule is documented and used in the analysis. |
 | September UTC-to-IST conversion | Implemented in the main pipeline. |
 | Zone label handling | Source labels remain separate pending the official locality-to-zone mapping. |
-| Tanker request exclusion | Approved rule; explicit exclusion is not yet present in the main pipeline. |
+| Tanker request exclusion | A targeted pipeline change is prepared to store tanker requests separately and record their count; automated tests and a clean twelve-month rebuild are pending. |
 | Tanker deployment reporting | Pending receipt of the separate tanker log. |
 | Calendar holiday flags | SQL currently needs alignment with the instruction to use the existing calendar flags. |
 | Incident-level measures | Not available until incident records and bridge links are populated and validated. |

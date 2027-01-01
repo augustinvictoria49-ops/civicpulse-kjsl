@@ -40,3 +40,16 @@ Result: 7 tests passed.
 
 The repository privacy search and clean database rebuild checks were completed successfully. No customer personal information was identified in the reviewed processed outputs, reports or dashboard exports.
 
+## 5. Follow-up after targeted pipeline corrections
+
+The row counts and reconciliation above document the rebuild completed on 28 December 2026, before the targeted tanker-request and resolution-date validation changes.
+
+The current pipeline change under review:
+- records tanker requests in a separate `service_requests_excluded` table and adds their count to the load log;
+- checks for `RESOLVED_BEFORE_REG` and sets those complaint records aside without altering their dates.
+
+After that change is merged, a new clean rebuild using all twelve original monthly files is required. Replace or supplement the counts above with the new three-way reconciliation:
+
+`Rows read = complaint rows loaded + complaint rows set aside + tanker service requests excluded`
+
+The dashboard exports, findings report metrics, and any submission screenshots that depend on the rebuilt database must be refreshed and checked before they are described as reflecting the corrected pipeline. The figures in Section 2 above are historical pre-correction evidence and must not be presented as post-correction results.
