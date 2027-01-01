@@ -381,10 +381,11 @@ def load_month(
         ):
             reason.append("CLOSE_BEFORE_REG")
 
-        # The client requires records resolved before registration
-        # to be set aside, without changing either timestamp.
+        # Apply this data-error check to actual source resolution dates.
+        # Historical estimates are assessed separately in performance measures.
         if (
-            pd.notna(row["registration_parsed"])
+            row["resolved_date_source"] == "ACTUAL"
+            and pd.notna(row["registration_parsed"])
             and pd.notna(row["resolved_parsed"])
             and row["resolved_parsed"] < row["registration_parsed"]
         ):

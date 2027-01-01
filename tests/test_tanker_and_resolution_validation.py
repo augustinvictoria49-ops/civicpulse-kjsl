@@ -108,3 +108,51 @@ def test_tanker_requests_are_separate_and_invalid_resolution_order_is_set_aside(
 
     # Every source row is accounted for exactly once.
     assert run_log[0] == sum(run_log[1:])
+
+def test_historical_estimated_resolution_before_registration_is_not_set_aside(tmp_path):
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
+
+    source_file = raw_dir / "KJSL_complaints_2025_11.csv"
+
+    source = pd.DataFrame([
+        {
+            "COMP_NO": "C-EST-001",
+            "REG_DT": "10-11-2025 09:00",
+            "CLOSE_DT": "10-11-2025 16:58",
+            "RESOLVED_DT": "",
+            "COMP_TYPE": "LEAKAGE",
+            "ZONE": "ZONE 1",
+            "STATUS": "RESOLVED",
+            "SOURCE": "CALL",
+            "LOCALITY": "LOCALITY A",
+        }
+    ])
+
+    source.to_csv(source_file, index=False)
+
+    db_path = tmp_path / "test_estimated_resolution.duckdb"
+
+    pipeline.load_month(
+        source_file.name,
+        db_path=db_path,
+        raw_dir=raw_dir,
+    )
+
+    con = duckdb.connect(str(db_path), read_only=True)
+    try:
+        loaded = con.execute("""
+            SELECT complaint_id, resolved_date, resolved_date_source
+            FROM complaints
+        """).fetchall()
+
+        set_aside_count = con.execute("""
+            SELECT COUNT(*) FROM complaints_set_aside
+        """).fetchone()[0]
+    finally:
+        con.close()
+
+    assert loaded == [
+        ("C-EST-001", "07-11-2025 16:58", "ESTIMATED")
+    ]
+    assert set_aside_count == 0
