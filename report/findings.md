@@ -224,6 +224,25 @@ Estimated dates are kept distinguishable from actual dates because they affect c
 
 Records with invalid date order have been excluded from affected performance calculations rather than silently corrected. This reduces the number of complaints available for reliable assessment against the repair targets.
 
+A validation audit of the twelve monthly source files, from November 2025 to October 2026, identified **15,720 records** in which an actual source `RESOLVED_DT` was earlier than `REG_DT`. The audit compares actual resolution timestamps only, excludes tanker requests, and applies the September 2026 UTC-to-IST conversion. These records are assigned the reason code `RESOLVED_BEFORE_REG` by the PR #16 pipeline and are set aside without changing either date.
+
+The monthly count is:
+
+| Source month | Actual resolution-before-registration records |
+|---|---:|
+| April 2026 | 1,863 |
+| May 2026 | 2,156 |
+| June 2026 | 2,112 |
+| July 2026 | 2,513 |
+| August 2026 | 2,769 |
+| September 2026 | 2,614 |
+| October 2026 | 1,693 |
+| **Total** | **15,720** |
+
+No such actual-date records were identified in the November 2025 to March 2026 source files.
+
+**Reconciliation note:** The 15,720 figure is a source-file validation count from the PR #16 clean rebuild. The dashboard exports and headline measures elsewhere in this report remain the existing submission outputs and were not regenerated from that rebuild. Therefore, this count is reported as a separate data-quality finding; it must not be subtracted from the 29,530 submission-database total or used to recalculate the 80.5% headline measure without a full database rebuild and refresh of downstream outputs.
+
 The high number of excluded records, particularly in some zones and months, is an important limitation when interpreting the performance results.
 
 ### 6.5 Incident-level analysis
